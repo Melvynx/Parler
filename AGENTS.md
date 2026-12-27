@@ -1,114 +1,17 @@
-# AGENTS.md
+# Parler
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Desktop dictation built with Tauri 2, stable Rust, React and Bun. See `web-app/AGENTS.md` for the website.
 
-## Development Commands
+## Development
 
-**Prerequisites:**
+- Run `bun install`. Create `src-tauri/resources/models/` and download [Silero VAD v4](https://blob.handy.computer/silero_vad_v4.onnx) there as `silero_vad_v4.onnx`.
+- Desktop uses `bun run tauri dev` and `bun run tauri build`. For macOS CMake errors prefix with `CMAKE_POLICY_VERSION_MINIMUM=3.5`. Frontend scripts are `dev`, `build` and `preview`.
+- Before committing, check `bun run lint`, `bun run format:check`, `cargo fmt` and `cargo clippy`. Use `lint:fix` and `format` for fixes. Use conventional commits.
 
-- [Rust](https://rustup.rs/) (latest stable)
-- [Bun](https://bun.sh/) package manager
+## Implementation
 
-**Core Development:**
-
-```bash
-# Install dependencies
-bun install
-
-# Run in development mode
-bun run tauri dev
-# If cmake error on macOS:
-CMAKE_POLICY_VERSION_MINIMUM=3.5 bun run tauri dev
-
-# Build for production
-bun run tauri build
-
-# Frontend only development
-bun run dev        # Start Vite dev server
-bun run build      # Build frontend (TypeScript + Vite)
-bun run preview    # Preview built frontend
-```
-
-**Model Setup (Required for Development):**
-
-```bash
-# Create models directory
-mkdir -p src-tauri/resources/models
-
-# Download required VAD model
-curl -o src-tauri/resources/models/silero_vad_v4.onnx https://blob.handy.computer/silero_vad_v4.onnx
-```
-
-## Architecture Overview
-
-Handy is a cross-platform desktop speech-to-text application built with Tauri (Rust backend + React/TypeScript frontend).
-
-### Core Components
-
-**Backend (Rust - src-tauri/src/):**
-
-- `lib.rs` - Main application entry point with Tauri setup, tray menu, and managers
-- `managers/` - Core business logic managers:
-  - `audio.rs` - Audio recording and device management
-  - `model.rs` - Whisper model downloading and management
-  - `transcription.rs` - Speech-to-text processing pipeline
-- `audio_toolkit/` - Low-level audio processing:
-  - `audio/` - Device enumeration, recording, resampling
-  - `vad/` - Voice Activity Detection using Silero VAD
-- `commands/` - Tauri command handlers for frontend communication
-- `shortcut.rs` - Global keyboard shortcut handling
-- `settings.rs` - Application settings management
-
-**Frontend (React/TypeScript - src/):**
-
-- `App.tsx` - Main application component with onboarding flow
-- `components/settings/` - Settings UI components
-- `components/model-selector/` - Model management interface
-- `hooks/` - React hooks for settings and model management
-- `lib/types.ts` - Shared TypeScript type definitions
-
-### Key Architecture Patterns
-
-**Manager Pattern:** Core functionality is organized into managers (Audio, Model, Transcription) that are initialized at startup and managed by Tauri's state system.
-
-**Command-Event Architecture:** Frontend communicates with backend via Tauri commands, backend sends updates via events.
-
-**Pipeline Processing:** Audio → VAD → Whisper → Text output with configurable components at each stage.
-
-### Technology Stack
-
-**Core Libraries:**
-
-- `whisper-rs` - Local Whisper inference with GPU acceleration
-- `cpal` - Cross-platform audio I/O
-- `vad-rs` - Voice Activity Detection
-- `rdev` - Global keyboard shortcuts
-- `rubato` - Audio resampling
-- `rodio` - Audio playback for feedback sounds
-
-**Platform-Specific Features:**
-
-- macOS: Metal acceleration for Whisper, accessibility permissions
-- Windows: Vulkan acceleration, code signing
-- Linux: OpenBLAS + Vulkan acceleration
-
-### Application Flow
-
-1. **Initialization:** App starts minimized to tray, loads settings, initializes managers
-2. **Model Setup:** First-run downloads preferred Whisper model (Small/Medium/Turbo/Large)
-3. **Recording:** Global shortcut triggers audio recording with VAD filtering
-4. **Processing:** Audio sent to Whisper model for transcription
-5. **Output:** Text pasted to active application via system clipboard
-
-### Settings System
-
-Settings are stored using Tauri's store plugin with reactive updates:
-
-- Keyboard shortcuts (configurable, supports push-to-talk)
-- Audio devices (microphone/output selection)
-- Model preferences (Small/Medium/Turbo/Large Whisper variants)
-- Audio feedback and translation options
-
-### Single Instance Architecture
-
-The app enforces single instance behavior - launching when already running brings the settings window to front rather than creating a new process.
+- In `src-tauri/src/`, `lib.rs` initializes tray and managed state. Keep recording, models, transcription and history in managers. Follow the shortcut → audio → Silero VAD → Whisper/Parakeet → paste pipeline. Use explicit Rust errors, avoid production unwraps and document public APIs.
+- Use strict TypeScript without `any`, function components, hooks, Tailwind and `@/` for `src/`. Send Tauri commands and receive events. Persist settings via Zustand → Rust → Tauri store. Keep `src/bindings.ts` generated by tauri-specta.
+- Translate all UI with i18next. Add keys in `src/i18n/locales/en/translation.json` and call `useTranslation()`. No hardcoded JSX strings.
+- CLI options are runtime-only. Parse `CliArgs` in `main.rs`, manage it in Tauri and apply it in setup and the single-instance callback. A second launch brings up settings or forwards `--toggle-transcription`, `--toggle-post-process` or `--cancel` then exits. Reuse `send_transcription_input()` in `signal_handle.rs`.
+- Preserve `--start-hidden`, `--no-tray` (closing quits), `--debug` (Trace) and Cmd/Ctrl+Shift+D. macOS needs accessibility and Metal, Windows uses Vulkan and signing, Linux uses OpenBLAS/Vulkan with the overlay off by default and limited Wayland support.

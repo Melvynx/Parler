@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-13
+
+CHORE: Consolidate agent instructions in AGENTS.md and link CLAUDE.md
+
 ## 2026-06-14
 
 FEATURE: Rewrite the landing page content for the Parler desktop app (offline speech-to-text + optional AI post-processing)
